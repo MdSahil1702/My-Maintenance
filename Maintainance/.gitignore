@@ -1,0 +1,7 @@
+# secrets - never commit your real DB password
+db.properties
+
+# build output / IDE files
+out/
+.idea/
+*.iml
