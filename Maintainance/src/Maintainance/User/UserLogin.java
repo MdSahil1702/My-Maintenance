@@ -1,43 +1,41 @@
 package Maintainance.User;
 
-
 import Maintainance.Client.Client;
 import Maintainance.Database.RetrievingAll;
 import Maintainance.Payment.Payment;
+import Maintainance.Util.Input;
+import Maintainance.Util.PasswordUtil;
 
 import java.util.List;
-import java.util.Scanner;
 
 public class UserLogin {
 
-    public static void userLogin(List<Client> clients, List<User> users, List<Payment>payments) {
-RetrievingAll.retrieveAll(users,clients,payments);
-        Scanner sc = new Scanner(System.in);
+    public static void userLogin(List<Client> clients, List<User> users, List<Payment> payments) {
+        RetrievingAll.retrieveAll(users, clients, payments);
+        System.out.println("\n==== Member Login ====\n(type 'exit' to go back)");
+        try {
+            for (int attempt = 1; attempt <= 3; attempt++) {
+                // usernames are saved in lowercase, so login works whatever capital letters are typed
+                String loginusername = Input.line("Username: ").toLowerCase();
+                String loginpassword = Input.secret("Password: ");
 
-        System.out.println("\nMaintainance.User Login:");
-
-        System.out.print("Enter Username: ");
-        String loginUsername = sc.nextLine();
-        System.out.print("Enter Userpassword: ");
-        String loginPassword = sc.nextLine();
-        boolean loggedIn = false;
-
-        for (User user : users) {
-            if (user.getUsername()!=null) {
-                if (loginUsername.equals(user.getUsername()) && loginPassword.equals(user.getUserpassword())) {
-                    loggedIn = true;
-                    break;
+                User found = null;
+                for (User u : users) {
+                    if (u.isRegistered() && u.getUsername().equals(loginusername)) {
+                        found = u;
+                        break;
+                    }
                 }
+                if (found != null && PasswordUtil.verify(loginpassword, found.getUserpassword())) {
+                    System.out.println("Login successful.");
+                    UserDashboard.userDashboard(clients, users, payments, loginusername);
+                    return;
+                }
+                System.out.println("  x Invalid username or password. (" + (3 - attempt) + " attempts left)");
             }
-
-        }
-
-        if (loggedIn) {
-            System.out.println("Login Successful!");
-            UserDashboard.userDashboard(clients,users,payments,loginUsername,loginPassword);
-        } else {
-            System.out.println("Login Failed! Invalid Username or Password.");
+            System.out.println("Too many failed attempts. Returning to menu.");
+        } catch (Input.CancelledException e) {
+            System.out.println("Cancelled.");
         }
     }
-
 }

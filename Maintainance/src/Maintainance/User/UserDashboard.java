@@ -4,244 +4,193 @@ import Maintainance.Client.Client;
 import Maintainance.Database.Database;
 import Maintainance.Database.RetrievingAll;
 import Maintainance.Payment.Payment;
+import Maintainance.Util.Input;
+import Maintainance.Util.PasswordUtil;
+import Maintainance.Util.Validator;
 
-import java.time.LocalDate;
+import java.sql.SQLException;
+import java.sql.SQLIntegrityConstraintViolationException;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Scanner;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
-import static Maintainance.Client.ClientRegistration.TablePresent;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class UserDashboard {
-    public static int index;
-    public static int indexl;
-    public static void userDashboard(List<Client> clients, List<User> users, List<Payment> payments, String loginusername, String loginpassword) {
 
-
-        Boolean run = true;
-
-
-
-        int i = 0;
-        int j=0;
-        for (User u :
-                users) {
-
-
-
-           if (u.getUserpassword()!=null) {
-
-               if (loginusername.equals(u.getUsername()) && loginpassword.equals(u.getUserpassword())){
-                   index = i;
-                   break;
-               }
-
-
-           }
-           i++;
+    public static void userDashboard(List<Client> clients, List<User> users, List<Payment> payments, String loginusername) {
+        String username = loginusername;
+        while (true) {
+            User me = findUser(users, username);
+            if (me == null) {
+                System.out.println("Your account could not be found. Please log in again.");
+                return;
             }
-        for (Client c:
-            clients ) {
-            if (c.getUniqueKey().equals(users.get(index).getUniquekey())){
-                indexl=j;
- break;
+            System.out.println("\n==== Welcome, " + me.getFname() + " (Room " + me.roomLabel() + ") ====");
+            System.out.println("1.Update Password/Username\n2.Pay Bill\n3.Paid Bill Record\n4.Exit");
+            int a = Input.choice("Choose: ", 1, 4);
+            if (a == 4) {
+                System.out.println("Logged out.");
+                return;
             }
-            j++;
-        }
-
-        while (run) {
-
-            System.out.println("1.Update Password/Username  2.Pay Bill  3.Paid Bill Record  4.Exit");
-            Scanner sc = new Scanner(System.in);
-            int a = sc.nextInt();
-            switch (a) {
-                case 4:
-                    run = false;
-                    break;
-                case 1:
-                    updateUserPassword(sc, loginusername, loginpassword,users,clients,payments);
-                default:
-                    System.out.println("wrong input try again");
-                    break;
-                case 2:
-                    try {
-                        payBills(sc, clients,payments, users,loginpassword,loginusername);
-                    } catch (Exception e) {
-                        throw new RuntimeException(e);
-                    }
-                    break;
-                case 3:
-                    paidrecord(payments,clients);
-
-
-            }
-
-        }
-    }
-
-    private static void paidrecord(List<Payment>payments,List<Client>clients) {
-        boolean found=false;
-        int sr=1;
-        System.out.println("sr      Paid Date       Bill Month      Bill Year       Bill Amount     Status");
-        for (Payment p :
-                payments) {
-            if (p.getUk().equals(clients.get(indexl).getUniqueKey()) && p.getStatus().equals("paid"))
-            {
-                found=true;
-                System.out.println(sr+"      "+p.getDate()+"           "+p.getMonth()+"        "+p.getYear()+"            "+p.getAmount()+"       "+p.getStatus());
-
-                sr++;
-
-            }
-        }
-    }
-
-    private static void payBills(Scanner sc,List<Client>clients, List<Payment> payments, List<User> users,String loginpassword,String loginusername) {
-        int i = 1;
-        boolean found = false;
-        System.out.println("Here are your pending bills");
-        System.out.println("sr      uid           Month       Year      Amount      Status");
-
-        for (Payment p :
-                payments) {
-            if (p.getUid().equals(users.get(index).getUniquekey() + users.get(index).getWing() + users.get(index).getRoomno()) && p.getStatus().equals("pending")) {
-                found = true;
-                System.out.println(i + "      " + p.getUid() + "      " + p.getMonth() + "        " + p.getYear() + "     "+p.getAmount()+"         " + p.getStatus());
-                i++;
-            }
-        }
-        if (!found) System.out.println("No Pending bills");
-        else {
-            System.out.println("Enter the uid of the bill you want to pay");
-            String uid = sc.nextLine();
-            uid = sc.nextLine();
-            for (Payment p :
-                    payments) {
-                if (p.getUid().equals(uid)) {
-                    System.out.println("Do you  want to pay the bill of "+p.getUid()+p.getMonth()+p.getYear()+"of amount "+p.getAmount()+"\n to Account Number "+clients.get(indexl).getAccountnumber()+" and Account Name "+clients.get(indexl).getAccountname()+" (Yes/no)");
-                    String confirm=sc.nextLine().toLowerCase();
-                    if (confirm.equals("yes"))
-                    {
-                        paymentMethod(sc,p.getAmount(),p.getUid(),users,clients,payments,loginpassword,loginusername);
-                    }
-                    else if (confirm.equals("no")){
-                        System.out.println("Payment cancel");
-                    }
-
+            try {
+                switch (a) {
+                    case 1 -> username = updateUserPassword(username, users, clients, payments);
+                    case 2 -> payBills(me, clients, users, payments);
+                    case 3 -> paidrecord(me, payments);
+                    default -> { }
                 }
+            } catch (Input.CancelledException e) {
+                System.out.println("Cancelled.");
             }
         }
-
-
     }
 
-    private static void paymentMethod(Scanner sc,float amount,String uid,List<User>users,List<Client>clients,List<Payment>payments,String password,String username) {
-        while(true) {
-            System.out.println("1.Paytm     2.Phonepay      3.GooglePay     4.Cancel");
-            String ar[] = {"Paytm", "Phonepay", "GooglePay"};
-            int a = sc.nextInt();
-            if (a > 0 && a < 4) {
-                a--;
-                System.out.println("Enter the " + ar[a] + "Upi id");
-                String upi = sc.nextLine();
-                upi = sc.nextLine();
+    private static User findUser(List<User> users, String username) {
+        for (User u : users) {
+            if (u.isRegistered() && u.getUsername().equals(username)) return u;
+        }
+        return null;
+    }
 
+    private static Client findClient(List<Client> clients, String key) {
+        for (Client c : clients) {
+            if (c.getUniqueKey().equals(key)) return c;
+        }
+        return null;
+    }
 
-                    System.out.println("Request for " + amount + "rupees has been to your " + ar[a] + "Upi id"+ upi+ " (Yes for accepting/no for reject) the Request");
-                    String action = sc.nextLine().toLowerCase();
-                    if (action.equals("yes")) {
-                        LocalDate date = LocalDate.now();
+    /** This member's own bills. The room id comes from the logged-in user, never from typed input. */
+    private static List<Payment> myBills(User me, List<Payment> payments, boolean paid) {
+        String uid = Payment.makeUid(me.getUniquekey(), me.getWing(), me.getRoomno());
+        List<Payment> mine = new ArrayList<>();
+        for (Payment p : payments) {
+            if (p.getUid().equals(uid) && p.isPaid() == paid) mine.add(p);
+        }
+        return mine;   // payments are already sorted newest first
+    }
 
-                        System.out.println(date);
-                        try {
-                            Database.DatabaseInsert("update payment set status='paid',date='" + date + "' where uid ='" + uid + "'");
-                            RetrievingAll.retrieveAll(users, clients, payments);
-                        } catch (Exception e) {
-                            System.out.println("Payment unseccessfull try again!");
-                            ;
-                            UserDashboard.userDashboard(clients, users, payments, username, password);
-                        }
-                        System.out.println("Your Payment has been Done Successfully");
-                        UserDashboard.userDashboard(clients, users, payments, username, password);
+    private static void payBills(User me, List<Client> clients, List<User> users, List<Payment> payments) {
+        System.out.println("\n==== Pay Bill ====");
+        Client apartment = findClient(clients, me.getUniquekey());
+        if (apartment == null || apartment.getAccountnumber() == null) {
+            System.out.println("Your apartment admin has not added bank account details yet,");
+            System.out.println("so online payment is not available. Please contact the admin.");
+            return;
+        }
+        List<Payment> pending = myBills(me, payments, false);
+        if (pending.isEmpty()) {
+            System.out.println("You have no pending bills. All clear!");
+            return;
+        }
+        System.out.printf("%-4s %-15s %12s%n", "sr", "Month", "Amount (Rs)");
+        for (int i = 0; i < pending.size(); i++) {
+            Payment p = pending.get(i);
+            System.out.printf("%-4d %-15s %12s%n", i + 1, p.getMonth() + " " + p.getYear(), p.getAmount().toPlainString());
+        }
+        Payment bill = pending.get(Input.askInt("\nEnter the sr no. of the bill to pay (or 'exit'): ", 1, pending.size()) - 1);
 
-                    }
+        String acc = apartment.getAccountnumber();
+        System.out.println("\nBill      : " + bill.getMonth() + " " + bill.getYear());
+        System.out.println("Amount    : Rs " + bill.getAmount().toPlainString());
+        System.out.println("Pay to    : " + apartment.getAccountname() + "  (A/c XXXXXX" + acc.substring(acc.length() - 4) + ")");
+        if (!Input.askYesNo("Proceed to payment?")) {
+            System.out.println("Payment cancelled.");
+            return;
+        }
+        if (paymentMethod(me, bill)) {
+            RetrievingAll.retrieveAll(users, clients, payments);
+        }
+    }
 
+    /** Demo payment gateway: asks for a UPI app and id, then records the payment. No real money moves. */
+    private static boolean paymentMethod(User me, Payment bill) {
+        String[] methods = {"Paytm", "PhonePe", "Google Pay"};
+        System.out.println("1.Paytm   2.PhonePe   3.Google Pay   4.Cancel");
+        int m = Input.choice("Choose payment method: ", 1, 4);
+        if (m == 4) {
+            System.out.println("Payment cancelled.");
+            return false;
+        }
+        String upi = Input.ask("Enter your " + methods[m - 1] + " UPI ID (e.g. name@okaxis): ",
+                Validator::isUpiId, "Enter a valid UPI ID like name@bank.");
+        System.out.println("\n[DEMO] A request for Rs " + bill.getAmount().toPlainString() + " was sent to " + upi + ".");
+        if (!Input.askYesNo("Approve the request on your UPI app?")) {
+            System.out.println("Payment rejected. Nothing was charged.");
+            return false;
+        }
+        String ref = "TXN" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
+                + ThreadLocalRandom.current().nextInt(1000, 10000);
+        try {
+            // UID comes from the logged-in member, and "Status='pending'" blocks paying twice.
+            int rows = Database.execute(
+                    "UPDATE payment SET Status='paid', Date=CURDATE(), PaidVia=?, TxnRef=? "
+                  + "WHERE UID=? AND Month=? AND Year=? AND Status='pending'",
+                    "UPI - " + methods[m - 1], ref,
+                    Payment.makeUid(me.getUniquekey(), me.getWing(), me.getRoomno()), bill.getMonth(), bill.getYear());
+            if (rows != 1) {
+                System.out.println("  x This bill is no longer pending. Nothing was charged.");
+                return false;
+            }
+        } catch (SQLException e) {
+            System.out.println("  x Payment unsuccessful, try again. (" + e.getMessage() + ")");
+            return false;
+        }
+        System.out.println("\nPayment successful!");
+        System.out.println("Transaction ref : " + ref);
+        System.out.println("Paid            : Rs " + bill.getAmount().toPlainString() + " for " + bill.getMonth() + " " + bill.getYear());
+        System.out.println("(This is a demo gateway - no real money was moved.)");
+        return true;
+    }
 
+    private static void paidrecord(User me, List<Payment> payments) {
+        System.out.println("\n==== Paid Bill Record ====");
+        List<Payment> paid = myBills(me, payments, true);
+        if (paid.isEmpty()) {
+            System.out.println("  (no paid bills yet)");
+        } else {
+            System.out.printf("%-4s %-15s %12s  %-11s %s%n", "sr", "Month", "Amount (Rs)", "Paid on", "Method");
+            int sr = 1;
+            for (Payment p : paid) {
+                System.out.printf("%-4d %-15s %12s  %-11s %s%n", sr++, p.getMonth() + " " + p.getYear(),
+                        p.getAmount().toPlainString(), p.getDate() == null ? "-" : p.getDate(),
+                        p.getPaidVia() == null ? "-" : p.getPaidVia());
+            }
+        }
+        Input.pause();
+    }
 
+    /** Changes the password or the username. @return the (possibly new) username */
+    private static String updateUserPassword(String username, List<User> users, List<Client> clients, List<Payment> payments) {
+        System.out.println("\n==== Update Password/Username ====");
+        System.out.println("1.Update Password\n2.Update Username\n3.Back");
+        int a = Input.choice("Choose: ", 1, 3);
+        if (a == 3) return username;
 
+        User me = findUser(users, username);
+        String current = Input.secret("Current password: ");
+        if (me == null || !PasswordUtil.verify(current, me.getUserpassword())) {
+            System.out.println("  x Wrong password.");
+            return username;
+        }
+        try {
+            if (a == 1) {
+                String np = Input.askNewPassword("New password: ");
+                Database.execute("UPDATE buildingmember SET Password=? WHERE Username=?", PasswordUtil.hash(np), username);
+                System.out.println("Password updated.");
             } else {
-                System.out.println("Wrong input Try Again !");
-                break;
+                String nu = Input.ask("New username: ", Validator::isUsername,
+                        "Use 4-20 characters: letters, digits, underscore or dot.").toLowerCase();
+                Database.execute("UPDATE buildingmember SET Username=? WHERE Username=?", nu, username);
+                System.out.println("Username updated.");
+                username = nu;
             }
+        } catch (SQLIntegrityConstraintViolationException e) {
+            System.out.println("  x That username is already taken.");
+        } catch (SQLException e) {
+            System.out.println("  x Database error: " + e.getMessage());
         }
-
-    }
-
-
-
-    private static void updateUserPassword(Scanner sc, String loginUsername, String loginPassword,List<User>users,List<Client>clients,List<Payment>payments) {
-
-        System.out.println("1.Password  2.Username 3.Exit");
-        int a = sc.nextInt();
-
-        switch (a) {
-            case 3:
-                break;
-            case 1:
-                System.out.print("Create New Password:  ");
-                String newpassword = sc.nextLine();
-                newpassword = sc.nextLine();
-
-                System.out.print("\nConfirm New Password:   ");
-                String conpass = sc.nextLine();
-                conpass = sc.nextLine();
-
-
-                if (newpassword.equals(conpass)) {
-                    try {
-                        Database.DatabaseInsert("update buildingmember set password = '" + conpass + "' where username='" + loginUsername + "' and password='" + loginPassword + "'");
-                        System.out.println("Password Updated");
-                        RetrievingAll.retrieveAll(users,clients,payments);
-                    } catch (Exception e) {
-                        throw new RuntimeException(e);
-                    }
-                } else {
-                    System.out.println("Password doesnt match try again ");
-                    updateUserPassword(sc, loginUsername, loginPassword,users,clients,payments);
-                }
-                break;
-
-            case 2:
-                System.out.print("Create New Username:  ");
-                String newusername = sc.nextLine();
-                newusername = sc.nextLine();
-                System.out.print("Confirm New Username:   ");
-                String conusername = sc.nextLine();
-
-
-                if (newusername.equals(conusername)) {
-                    try {
-                        Database.DatabaseInsert("update buildingregistered set username = '" + conusername + "' where username='" + loginUsername + "' and password='" + loginPassword + "'");
-                        System.out.println("Username Updated");
-                        RetrievingAll.retrieveAll(users,clients,payments);
-                    } catch (Exception e) {
-                        throw new RuntimeException(e);
-                    }
-                } else {
-                    System.out.println("Username doesnt match try again ");
-                    updateUserPassword(sc, loginUsername, loginPassword,users,clients,payments);
-                }
-                break;
-
-            default:
-                System.out.println("Wrong input try again ");
-                updateUserPassword(sc, loginUsername, loginPassword,users,clients,payments);
-                break;
-
-        }
-
-
+        RetrievingAll.retrieveAll(users, clients, payments);
+        return username;
     }
 }

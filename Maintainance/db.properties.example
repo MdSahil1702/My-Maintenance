@@ -1,0 +1,6 @@
+# Copy this file to  db.properties  (same folder as the src folder) and put YOUR MySQL details.
+# db.properties is git-ignored, so your password never goes to GitHub.
+# The database is created automatically if it does not exist.
+db.url=jdbc:mysql://localhost:3306/maintenance_db?createDatabaseIfNotExist=true
+db.user=root
+db.password=YOUR_MYSQL_PASSWORD
