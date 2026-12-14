@@ -1,22 +1,15 @@
 package Maintainance.User;
 
+/**
+ * One ROOM of an apartment. A room becomes a "registered member" once a resident
+ * has claimed it (then username, name and phone are filled in).
+ */
 public class User {
-    protected String state,
-            district,
-            city,
-            apartment,
-            fname,
-            lname,
-            username,
-            userpassword,
-            pincode,
-            roomno,
-            phoneno,
-    wing,
-    uniquekey;
+    private String state, district, city, apartment, fname, lname, username, userpassword, pincode, phoneno, roomno, wing, uniquekey;
 
-
-    public User(String state, String district, String city, String apartment, String fname, String lname, String username, String userpassword, String pincode, String phoneno, String roomno,String wing,String uniquekey) {
+    public User(String state, String district, String city, String apartment, String fname, String lname,
+                String username, String userpassword, String pincode, String phoneno, String roomno,
+                String wing, String uniquekey) {
         this.state = state;
         this.district = district;
         this.city = city;
@@ -26,57 +19,30 @@ public class User {
         this.username = username;
         this.userpassword = userpassword;
         this.pincode = pincode;
-        this.roomno = roomno;
         this.phoneno = phoneno;
-        this.wing=wing;
-        this.uniquekey=uniquekey;
-
-    }
-    public String getUniquekey(){return  uniquekey;}
-public String getWing(){return  wing;}
-    public String getState() {
-        return state;
+        this.roomno = roomno;
+        this.wing = wing;
+        this.uniquekey = uniquekey;
     }
 
-    public String getDistrict() {
-        return district;
-    }
+    public boolean isRegistered() { return username != null; }
 
-    public String getCity() {
-        return city;
-    }
+    /** "A-101", or just "101" when the building has no wings. */
+    public String roomLabel() { return "-".equals(wing) ? roomno : wing + "-" + roomno; }
 
-    public String getApartment() {
-        return apartment;
-    }
+    public String fullName() { return isRegistered() ? fname + " " + lname : "(vacant)"; }
 
-    public String getFname() {
-        return fname;
-    }
-
-    public String getLname() {
-        return lname;
-    }
-
-    public String getUsername() {
-        return username;
-    }
-
-    public String getUserpassword() {
-        return userpassword;
-    }
-
-    public String getPincode() {
-        return pincode;
-    }
-
-    public String getPhoneno() {
-        return phoneno;
-    }
-
-    public String getRoomno() {
-        return roomno;
-    }
-
-
+    public String getUniquekey() { return uniquekey; }
+    public String getWing() { return wing; }
+    public String getState() { return state; }
+    public String getDistrict() { return district; }
+    public String getCity() { return city; }
+    public String getApartment() { return apartment; }
+    public String getFname() { return fname; }
+    public String getLname() { return lname; }
+    public String getUsername() { return username; }
+    public String getUserpassword() { return userpassword; }
+    public String getPincode() { return pincode; }
+    public String getPhoneno() { return phoneno; }
+    public String getRoomno() { return roomno; }
 }
