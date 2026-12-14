@@ -104,16 +104,4 @@ public class Database {
             }
         }
     }
-
-    /**
-     * OLD method - builds SQL from plain text, which allows SQL injection.
-     * Kept only so the program still compiles while the rest is being fixed;
-     * it is removed in the last commit.
-     */
-    @Deprecated
-    public static void DatabaseInsert(String statement) throws Exception {
-        try (Connection connection = getConnection(); Statement st = connection.createStatement()) {
-            st.executeUpdate(statement);
-        }
-    }
 }
