@@ -1,205 +1,153 @@
 package Maintainance.Client;
+
 import Maintainance.Database.Database;
 import Maintainance.Database.RetrievingAll;
 import Maintainance.Payment.Payment;
 import Maintainance.User.User;
+import Maintainance.Util.Input;
+import Maintainance.Util.PasswordUtil;
+import Maintainance.Util.Validator;
 
-import java.util.List;
-import java.util.Scanner;
 import java.sql.Connection;
-import java.sql.DatabaseMetaData;
-import java.sql.DriverManager;
-import java.sql.ResultSet;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.Statement;
+import java.sql.SQLIntegrityConstraintViolationException;
+import java.util.ArrayList;
+import java.util.List;
 
 public class ClientRegistration {
 
-    public static void clientRegistration(List<Client>clients, List<User> users, List<Payment>payments) {
-        Scanner sc = new Scanner(System.in);
+    private static final int MAX_ROOMS = 5000;
 
-
-        System.out.println("Client Registration");
-
-        if (!TablePresent("buildingregistered")) {
-            try {
-                Database.DatabaseInsert("CREATE TABLE BuildingRegistered(UniqueKey VARCHAR(20) PRIMARY KEY, Pincode INT, State VARCHAR(50), District VARCHAR(50), City VARCHAR(50), Apartment VARCHAR(50), Username VARCHAR(50) UNIQUE, Password VARCHAR(50), AccountNumber VARCHAR(15) UNIQUE, AccountName VARCHAR(50))");
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
-        }
-
-
-//
-        if (!TablePresent("buildingmember")) {
-            try {
-                Database.DatabaseInsert("CREATE TABLE BuildingMember(AptKey VARCHAR(20), FOREIGN KEY(AptKey) REFERENCES BuildingRegistered(UniqueKey), Wing VARCHAR(20), RoomNo Int, FirstName VARCHAR(50), LastName VARCHAR(50), PhoneNo DOUBLE, Username VARCHAR(50) UNIQUE, Password VARCHAR(50))");
-
-
-
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
-        }
-
-        while (true) {
-            System.out.println("Enter 'exit' to stop registration");
-            System.out.print("Enter Your Address Pincode: ");
-            String pincode = sc.nextLine().trim();
-            if (pincode.equalsIgnoreCase("exit")) break;
-            if (pincode.length() != 6 || !pincode.matches("\\d+")) {
-                System.out.println("Pincode should be 6 digits. Please enter again.");
-                continue;
-            }
-
-            System.out.print("Enter Your State: ");
-            String state = sc.nextLine().trim().toLowerCase();
-            if (state.equalsIgnoreCase("exit")) break;
-
-            System.out.print("Enter Your District: ");
-            String district = sc.nextLine().trim().toLowerCase();
-            if (district.equalsIgnoreCase("exit")) break;
-
-            System.out.print("Enter Your City: ");
-            String city = sc.nextLine().trim().toLowerCase();
-            if (city.equalsIgnoreCase("exit")) break;
-
-            System.out.print("Enter Your Apartment: ");
-            String apartment = sc.nextLine().trim().toLowerCase();
-            if (apartment.equalsIgnoreCase("exit")) break;
+    public static void clientRegistration(List<Client> clients, List<User> users, List<Payment> payments) {
+        RetrievingAll.retrieveAll(users, clients, payments);
+        System.out.println("\n==== Apartment Registration ====\n(type 'exit' at any question to cancel)");
+        try {
+            String pincode = Input.ask("Pincode (6 digits): ", Validator::isPincode,
+                    "Pincode must be 6 digits and cannot start with 0.");
+            String state = Input.ask("State: ", Validator::isPlace, "Enter a valid state name.");
+            String district = Input.ask("District: ", Validator::isPlace, "Enter a valid district name.");
+            String city = Input.ask("City: ", Validator::isPlace, "Enter a valid city name.");
+            String apartment = Input.ask("Apartment / society name: ", Validator::isApartmentName,
+                    "Name must be 2-100 characters (letters, digits, spaces and . , & ' ( ) - only).");
 
             String username;
             while (true) {
-                System.out.print("Create Your Username: ");
-                username = sc.nextLine().trim().toLowerCase();
-                if (username.equalsIgnoreCase("exit")) break;
-                boolean found = false;
-
-                for (Client c : clients) {
-
-                    if (username.equals(c.getUsername())) {
-                        System.out.println("Username already exists. Please choose another one.");
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) break;
+                username = Input.ask("Create username (4-20 chars: a-z, 0-9, _ .): ", Validator::isUsername,
+                        "Use 4-20 characters: letters, digits, underscore or dot.").toLowerCase();
+                if (!usernameTaken(clients, username)) break;
+                System.out.println("  x Username already exists. Choose another one.");
             }
+            String password = Input.askNewPassword("Create password (min 6 chars, letter + digit): ");
 
-
-            if (username.equalsIgnoreCase("exit")) break;
-
-            System.out.print("Create Your Password: ");
-            String userpassword = sc.nextLine().trim();
-            if (userpassword.equalsIgnoreCase("exit")) break;
-
+            // 'exit' now cancels the whole registration - it can never be saved as the key
             String uniqueKey;
-
             while (true) {
-                System.out.print("Create Your Unique Key (Building members can directly register using this key): ");
-                uniqueKey = sc.nextLine().trim();
-                if (uniqueKey.equalsIgnoreCase("exit")) break;
-                boolean found = false;
+                uniqueKey = Input.ask("Create a Unique Key (members use it to join; 3-20 letters/digits): ",
+                        Validator::isUniqueKey, "Key must be 3-20 letters/digits.");
+                if (!keyTaken(clients, uniqueKey)) break;
+                System.out.println("  x This key already exists. Choose another one.");
+            }
 
-                for (Client c : clients) {
-
-                    if (uniqueKey.equals(c.getUniqueKey())) {
-                        System.out.println("This key already exists. Please choose another one.");
-                        found = true;
+            int wingCount = Input.askInt("How many wings does the apartment have? (0 if none): ", 0, 26);
+            List<String> wings = new ArrayList<>();
+            for (int i = 1; i <= wingCount; i++) {
+                while (true) {
+                    String w = Validator.normalizeWing(Input.line("Name of wing " + i + ": "));
+                    if (w == null || w.equals("-")) {
+                        System.out.println("  x Wing name: letters/digits only, max 10.");
+                    } else if (wings.contains(w)) {
+                        System.out.println("  x You already entered wing " + w + ".");
+                    } else {
+                        wings.add(w);
                         break;
                     }
                 }
-                if (!found) break;
+            }
+            if (wings.isEmpty()) wings.add("-");   // "-" = building without wings
+
+            int floors = Input.askInt(wingCount > 0 ? "Floors in each wing: " : "Floors in the building: ", 1, 99);
+            int roomsPerFloor = Input.askInt("Rooms on each floor: ", 1, 99);
+            int total = wings.size() * floors * roomsPerFloor;
+            if (total > MAX_ROOMS) {
+                System.out.println("  x That makes " + total + " rooms. The maximum is " + MAX_ROOMS + ". Please start again.");
+                return;
             }
 
-
-            try {
-                Database.DatabaseInsert("INSERT INTO BuildingRegistered(UniqueKey, Pincode, State, District, City, Apartment, Username, Password) VALUES ('" + uniqueKey + "', " + pincode + ", '" + state + "', '" + district + "', '" + city + "', '" + apartment + "', '" + username + "', '" + userpassword + "')");
-                RetrievingAll.retrieveAll(users,clients,payments);
-            } catch (Exception e) {
-                throw new RuntimeException(e);
+            System.out.println("\nThis will create " + total + " rooms (numbered like 101, 102 ... 201 ...).");
+            if (!Input.askYesNo("Create the apartment?")) {
+                System.out.println("Cancelled.");
+                return;
             }
-
-            System.out.print("How Many Wings Does the Apartment Have? (If no wings, enter - 0): ");
-            int wingCount = sc.nextInt();
-            sc.nextLine(); // Consume the newline character
-
-            String[] wings = new String[wingCount];
-            if (wingCount > 0) {
-                for (int i = 0; i < wingCount; i++) {
-                    System.out.print("Enter Name of Wing " + (i + 1) + ": ");
-                    wings[i] = sc.nextLine().trim().toLowerCase();
-                }
-
-                System.out.print("How Many Floors Does Each Wing Have? ");
-                int floorCount = sc.nextInt();
-                System.out.print("How Many Rooms at Each Floor? ");
-                int roomCount = sc.nextInt();
-
-                for (String wing : wings) {
-                    for (int floor = 1; floor <= floorCount; floor++) {
-                        for (int room = 1; room <= roomCount; room++) {
-                            String roomNumber = String.format("%d%02d", floor, room);
-
-                            try {
-                                Database.DatabaseInsert("INSERT INTO BuildingMember(AptKey, Wing, RoomNo) VALUES ('" + uniqueKey + "', '" + wing + "', " + roomNumber + ")");
-                                RetrievingAll.retrieveAll(users,clients,payments);
-                                if (!TablePresent("payment")) {
-                                    Database.DatabaseInsert("CREATE TABLE Payment (UK VARCHAR(20), FOREIGN KEY (UK) REFERENCES BuildingMember(AptKey), UID VARCHAR(20) PRIMARY KEY, Amount DECIMAL(10, 2), Date DATE, Month VARCHAR(20), Year INT, Status ENUM('paid', 'pending'))");
-                                }
-                                Database.DatabaseInsert("INSERT INTO Payment (UK, UID) VALUES ('" + uniqueKey + "', '" + uniqueKey + wing + roomNumber + "')");
-                                RetrievingAll.retrieveAll(users,clients,payments);
-                            } catch (Exception e) {
-                                throw new RuntimeException(e);
-                            }
-                        }
-                    }
-                }
-            } else {
-                System.out.print("How Many Floors Does the Building Have? ");
-                int floorCount = sc.nextInt();
-                System.out.print("How Many Rooms at Each Floor? ");
-                int roomCount = sc.nextInt();
-
-                for (int floor = 1; floor <= floorCount; floor++) {
-                    for (int room = 1; room <= roomCount; room++) {
-                        String roomNumber = String.format("%d%02d", floor, room);
-
-                        try {
-                            Database.DatabaseInsert("INSERT INTO BuildingMember(AptKey, Wing, RoomNo) VALUES ('" + uniqueKey + "', 'null', " + roomNumber + ")");
-                            RetrievingAll.retrieveAll(users,clients,payments);
-                            if (!TablePresent("payment")) {
-                                Database.DatabaseInsert("CREATE TABLE Payment (UK VARCHAR(20), FOREIGN KEY (UK) REFERENCES BuildingMember(AptKey), UID VARCHAR(20) PRIMARY KEY, Amount DECIMAL(10, 2), Date DATE, Month VARCHAR(20), Year INT, Status ENUM('paid', 'pending'))");
-                            }
-                            Database.DatabaseInsert("INSERT INTO Payment (UK, UID) VALUES ('" + uniqueKey + "', '" + uniqueKey + "null" + roomNumber + "')");
-                            RetrievingAll.retrieveAll(users,clients,payments);
-                        } catch (Exception e) {
-                            throw new RuntimeException(e);
-                        }
-                    }
-                }
+            if (save(uniqueKey, pincode, state, district, city, apartment, username, password, wings, floors, roomsPerFloor)) {
+                System.out.println("Apartment registered successfully! " + total + " rooms created.");
+                System.out.println("Share this Unique Key with your members: " + uniqueKey);
             }
-
-            System.out.println("Maintainance.User Registered Successfully!");
-            break;
+            RetrievingAll.retrieveAll(users, clients, payments);
+        } catch (Input.CancelledException e) {
+            System.out.println("Registration cancelled.");
         }
     }
 
-    public static boolean TablePresent(String tablename) throws RuntimeException {
-        String url = "jdbc:mysql://localhost:3306/Maintenaince";
-        String username = "root";
-        String password = "Sahilrida@1729";
-        String tableName = tablename;
-
-        try (Connection connection = DriverManager.getConnection(url, username, password);
-             Statement statement = connection.createStatement()) {
-
-            DatabaseMetaData metadata = connection.getMetaData();
-            ResultSet resultSet = metadata.getTables(null, null, tableName, null);
-
-            return resultSet.next();
+    /** Saves the apartment AND all its rooms in ONE transaction: everything is saved, or nothing. */
+    private static boolean save(String uniqueKey, String pincode, String state, String district, String city,
+                                String apartment, String username, String password, List<String> wings,
+                                int floors, int roomsPerFloor) {
+        try (Connection connection = Database.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                try (PreparedStatement ps = connection.prepareStatement(
+                        "INSERT INTO buildingregistered (UniqueKey, Pincode, State, District, City, Apartment, Username, Password) "
+                      + "VALUES (?,?,?,?,?,?,?,?)")) {
+                    ps.setString(1, uniqueKey);
+                    ps.setString(2, pincode);
+                    ps.setString(3, state);
+                    ps.setString(4, district);
+                    ps.setString(5, city);
+                    ps.setString(6, apartment);
+                    ps.setString(7, username);
+                    ps.setString(8, PasswordUtil.hash(password));
+                    ps.executeUpdate();
+                }
+                try (PreparedStatement ps = connection.prepareStatement(
+                        "INSERT INTO buildingmember (AptKey, Wing, RoomNo) VALUES (?,?,?)")) {
+                    for (String wing : wings) {
+                        for (int floor = 1; floor <= floors; floor++) {
+                            for (int room = 1; room <= roomsPerFloor; room++) {
+                                ps.setString(1, uniqueKey);
+                                ps.setString(2, wing);
+                                ps.setInt(3, floor * 100 + room);
+                                ps.addBatch();
+                            }
+                        }
+                    }
+                    ps.executeBatch();
+                }
+                connection.commit();
+                return true;
+            } catch (SQLException e) {
+                connection.rollback();
+                throw e;
+            }
+        } catch (SQLIntegrityConstraintViolationException e) {
+            System.out.println("  x That username or unique key was just taken by someone else. Please register again.");
         } catch (SQLException e) {
-            throw new RuntimeException(e);
+            System.out.println("  x Database error: " + e.getMessage());
         }
+        return false;
+    }
+
+    private static boolean usernameTaken(List<Client> clients, String username) {
+        for (Client c : clients) {
+            if (c.getUsername().equals(username)) return true;
+        }
+        return false;
+    }
+
+    private static boolean keyTaken(List<Client> clients, String key) {
+        for (Client c : clients) {
+            if (c.getUniqueKey().equalsIgnoreCase(key)) return true;
+        }
+        return false;
     }
 }
